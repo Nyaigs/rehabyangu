@@ -12,6 +12,10 @@ from patients.views import (
     TreatmentPlanViewSet,
     TreatmentGoalViewSet,
 )
+from patients.bed_views import (
+    RoomViewSet, BedViewSet, BedMapView,
+    AssignBedView, ReleaseBedView, TransferBedView,
+)
 from sponsors.views import SponsorViewSet
 from users.views import StaffListView, CreateStaffView, StaffDetailView
 from appointments.views import AppointmentViewSet
@@ -38,6 +42,8 @@ from rest_framework.permissions import IsAdminUser
 
 router = DefaultRouter()
 router.register(r'patients', PatientViewSet, basename='patient')
+router.register(r'rooms', RoomViewSet, basename='room')
+router.register(r'beds', BedViewSet, basename='bed')
 router.register(r'admissions', AdmissionViewSet, basename='admission')
 router.register(r'treatment-plans', TreatmentPlanViewSet, basename='treatment-plan')
 router.register(r'treatment-goals', TreatmentGoalViewSet, basename='treatment-goal')
@@ -84,6 +90,10 @@ urlpatterns = [
     path('api/schema/', SpectacularAPIView.as_view(permission_classes=[IsAdminUser]), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema', permission_classes=[IsAdminUser]), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema', permission_classes=[IsAdminUser]), name='redoc'),
+    path('api/bed-map/', BedMapView.as_view(), name='bed-map'),
+    path('api/beds/<int:pk>/assign/', AssignBedView.as_view(), name='bed-assign'),
+    path('api/beds/<int:pk>/release/', ReleaseBedView.as_view(), name='bed-release'),
+    path('api/beds/<int:pk>/transfer/', TransferBedView.as_view(), name='bed-transfer'),
 ]
 
 if settings.DEBUG:
