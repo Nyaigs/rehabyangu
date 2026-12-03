@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlusIcon, InboxIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, InboxIcon, MagnifyingGlassIcon, UsersIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
 import { Button } from './ui/Button';
 
 interface EmptyStateProps {
@@ -13,9 +13,9 @@ interface EmptyStateProps {
 
 const iconMap = {
   inbox: InboxIcon,
-  search: InboxIcon,
-  users: InboxIcon,
-  documents: InboxIcon,
+  search: MagnifyingGlassIcon,
+  users: UsersIcon,
+  documents: DocumentTextIcon,
 };
 
 export const EmptyState: React.FC<EmptyStateProps> = ({

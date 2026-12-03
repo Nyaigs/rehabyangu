@@ -7,7 +7,7 @@ interface Toast {
   id: string;
   type: ToastType;
   message: string;
-  duration?: number;
+  duration: number;
 }
 
 interface ToastContextType {
@@ -15,52 +15,63 @@ interface ToastContextType {
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
+const MAX_TOASTS = 5;
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const showToast = useCallback((message: string, type: ToastType = 'info', duration: number = 4000) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, type, message, duration }]);
-    setTimeout(() => {
+    const id =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : Math.random().toString(36).substring(2, 9);
+
+    setToasts((prev) => {
+      const next = [...prev, { id, type, message, duration }];
+      return next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
+    });
+
+    window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, duration);
   }, []);
 
-  const removeToast = (id: string) => {
+  const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
-  const iconMap = {
-    success: <CheckCircleIcon className="w-4 h-4 text-emerald-500" />,
-    error: <XCircleIcon className="w-4 h-4 text-red-500" />,
-    warning: <ExclamationTriangleIcon className="w-4 h-4 text-amber-500" />,
-    info: <InformationCircleIcon className="w-4 h-4 text-blue-500" />,
-  };
-
-  const bgMap = {
-    success: 'bg-emerald-50 border-emerald-200',
-    error: 'bg-red-50 border-red-200',
-    warning: 'bg-amber-50 border-amber-200',
-    info: 'bg-blue-50 border-blue-200',
+  // Design tokens per type — matches Button/Badge/ErrorBanner pattern
+  const config: Record<ToastType, { icon: ReactNode; tone: string }> = {
+    success: { icon: <CheckCircleIcon className="h-4 w-4 text-accent" aria-hidden="true" />,      tone: 'border-accent/30 bg-accent-subtle' },
+    error:   { icon: <XCircleIcon className="h-4 w-4 text-danger" aria-hidden="true" />,         tone: 'border-danger/30 bg-danger-subtle' },
+    warning: { icon: <ExclamationTriangleIcon className="h-4 w-4 text-warning" aria-hidden="true" />, tone: 'border-warning/30 bg-warning-subtle' },
+    info:    { icon: <InformationCircleIcon className="h-4 w-4 text-primary" aria-hidden="true" />, tone: 'border-primary/30 bg-primary-subtle' },
   };
 
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full">
-        {toasts.map((toast) => (
+      {/* aria-live: screen readers announce new toasts. role=alert for errors. */}
+      <div
+        aria-live="polite"
+        aria-atomic="false"
+        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+      >
+        {toasts.map((t) => (
           <div
-            key={toast.id}
-            className={`flex items-center gap-3 p-3 rounded-lg shadow-lg border ${bgMap[toast.type]} transition-all duration-300 animate-slideUp`}
+            key={t.id}
+            role={t.type === 'error' ? 'alert' : 'status'}
+            className={`pointer-events-auto flex items-start gap-3 rounded-card border p-3 text-secondary shadow-modal transition-all duration-200 animate-slideUp ${config[t.type].tone}`}
           >
-            {iconMap[toast.type]}
-            <span className="text-sm text-secondary-800 flex-1">{toast.message}</span>
+            <span className="mt-0.5 shrink-0">{config[t.type].icon}</span>
+            <span className="flex-1 text-ink-primary">{t.message}</span>
             <button
-              onClick={() => removeToast(toast.id)}
-              className="text-secondary-400 hover:text-secondary-600"
+              type="button"
+              onClick={() => removeToast(t.id)}
+              aria-label="Dismiss notification"
+              className="-m-1 grid h-7 w-7 shrink-0 place-items-center rounded-btn text-ink-secondary hover:bg-secondary-100 hover:text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <XCircleIcon className="w-4 h-4" />
+              <XCircleIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ))}
