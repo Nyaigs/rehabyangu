@@ -14,6 +14,7 @@ export type BedMapBed = {
   status: 'available' | 'occupied' | 'maintenance' | 'reserved';
   display_label: string;
   occupant: BedOccupant | null;
+  bunk_pair: number | null;
 };
 
 export type BedMapRoom = {

@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type SVGProps } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Bars3Icon, CalendarDaysIcon, ChartBarIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardDocumentListIcon, Cog6ToothIcon, CreditCardIcon, CubeIcon, HeartIcon, HomeIcon, QuestionMarkCircleIcon, UserGroupIcon, UserPlusIcon, UsersIcon, XMarkIcon, BuildingOffice2Icon } from '@heroicons/react/24/outline';
+import { Bars3Icon, CalendarDaysIcon, ChartBarIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardDocumentListIcon, Cog6ToothIcon, CreditCardIcon, CubeIcon, HeartIcon, HomeIcon, QuestionMarkCircleIcon, UserGroupIcon, UserPlusIcon, UsersIcon, XMarkIcon, BuildingOffice2Icon, Squares2X2Icon} from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { resolveMediaUrl } from '../../api/client';
 
@@ -11,6 +11,7 @@ const navItems: NavItem[] = [
   { path: '/', label: 'Dashboard', icon: HomeIcon, group: 'overview' },
   { path: '/patients', feature: 'patients', label: 'Patients', icon: UsersIcon, group: 'care', permission: 'patient.read' },
   { path: '/admissions', feature: 'patients', label: 'Admissions', icon: UserPlusIcon, group: 'care', permission: 'clinical.read' },
+  { path: '/admissions/bed-map', feature: 'patients', label: 'Bed Map', icon: Squares2X2Icon, group: 'care', permission: 'bed.read' },
   { path: '/clinical-notes', feature: 'clinical_notes', label: 'Clinical Notes', icon: ClipboardDocumentListIcon, group: 'care', permission: 'clinical.read' },
   { path: '/vitals', feature: 'vitals', label: 'Vitals', icon: HeartIcon, group: 'care', permission: 'vitals.read' },
   { path: '/medications', label: 'Medication', icon: CubeIcon, group: 'care', permission: 'clinical.read' },

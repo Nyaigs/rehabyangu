@@ -74,7 +74,7 @@ class BedMapBedSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Bed
-        fields = ['id', 'bed_number', 'bed_type', 'status', 'display_label', 'occupant']
+        fields = ['id', 'bed_number', 'bed_type', 'status', 'display_label', 'occupant', 'bunk_pair']
 
     def get_occupant(self, obj):
         active = obj.assignments.filter(released_at__isnull=True).select_related('admission__patient').first()
