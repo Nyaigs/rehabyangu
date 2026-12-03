@@ -26,7 +26,7 @@ TENANT_USERS = {
         'password': 'Serenity@2026!',
         'users': [
             # (username, email, role_char, role_name, first, last, is_rehab_admin)
-            ('serenity.admin',     'admin@serenity.co.ke',     'rehab_admin',  'Rehab Admin',   'Serenity', 'Admin',    True),
+            ('serenity.admin',     'admin@serenity.co.ke',     'rehab_admin',  'Rehab Administrator',   'Serenity', 'Admin',    True),
             ('serenity.doctor',    'doctor@serenity.co.ke',    'psychiatrist', 'Psychiatrist',  'Dr. James', 'Omondi',  False),
             ('serenity.nurse',     'nurse@serenity.co.ke',     'nurse',        'Nurse',         'Jane',     'Wanjiku',  False),
             ('serenity.reception', 'reception@serenity.co.ke', 'receptionist', 'Receptionist',  'Mary',     'Achieng',  False),
@@ -37,7 +37,7 @@ TENANT_USERS = {
     'demo': {
         'password': 'Demo@2026!',
         'users': [
-            ('demo.admin',  'admin@demo.rehabyangu.com',  'rehab_admin',  'Rehab Admin',  'Demo', 'Admin',  True),
+            ('demo.admin',  'admin@demo.rehabyangu.com',  'rehab_admin',  'Rehab Administrator',  'Demo', 'Admin',  True),
             ('demo.nurse',  'nurse@demo.rehabyangu.com',  'nurse',        'Nurse',        'Demo', 'Nurse',  False),
             ('demo.doctor', 'doctor@demo.rehabyangu.com', 'psychiatrist', 'Psychiatrist', 'Dr. Demo', 'Doctor', False),
         ],
@@ -106,10 +106,27 @@ class Command(BaseCommand):
                 user=u, tenant=tenant,
                 defaults={'role': 'rehab_admin', 'is_rehab_admin': True},
             )
-            role_obj = Role.objects.filter(name__iexact='rehab admin', tenant=tenant).first()
+            role_obj = Role.objects.filter(name__iexact='Rehab Administrator', tenant=tenant).first()
             if role_obj:
                 m.roles.set([role_obj])
             self.stdout.write(f'  + {slug} membership: rehab_admin')
+
+    def _ensure_pharmacist_role(self, tenant):
+        """Create Pharmacist role if missing (not provisioned by default)."""
+        from authorization.models import Permission
+        role, created = Role.objects.get_or_create(
+            name='Pharmacist', tenant=tenant,
+        )
+        if created:
+            codenames = [
+                'patient.read', 'clinical.read',
+                'inventory.read', 'inventory.write',
+                'vitals.read', 'billing.read',
+            ]
+            perms = Permission.objects.filter(codename__in=codenames)
+            role.permissions.set(perms)
+            self.stdout.write(f'  Created Pharmacist role for {tenant.subdomain} ({perms.count()} perms)')
+        return role
 
     def _create_tenant_users(self, tenants):
         for slug, spec in TENANT_USERS.items():
@@ -134,13 +151,16 @@ class Command(BaseCommand):
                         user=u, tenant=tenant,
                         defaults={'role': role_char, 'is_rehab_admin': is_rehab_admin},
                     )
-                    role_obj = Role.objects.filter(name__iexact=role_name, tenant=tenant).first()
+                    if role_name == 'Pharmacist':
+                        role_obj = self._ensure_pharmacist_role(tenant)
+                    else:
+                        role_obj = Role.objects.filter(name__iexact=role_name, tenant=tenant).first()
                     if role_obj:
                         membership.roles.set([role_obj])
+                        self.stdout.write(f'    → attached role: {role_obj.name}')
                     else:
-                        self.stdout.write(self.style.WARNING(
-                            f'  WARN: role "{role_name}" not found for {slug} — '
-                            f'{username} has no permission grants'
+                        self.stdout.write(self.style.ERROR(
+                            f'    ERROR: role "{role_name}" not found for {slug}'
                         ))
                     self.stdout.write(
                         f'  {"Created" if created else "Updated"}: {username} ({role_char})'
