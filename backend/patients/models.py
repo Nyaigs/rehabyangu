@@ -183,3 +183,125 @@ class TreatmentGoal(models.Model):
         from django.core.exceptions import ValidationError
         if not 0 <= self.progress_percent <= 100:
             raise ValidationError({'progress_percent': 'Progress must be between 0 and 100.'})
+
+
+class Room(models.Model):
+    """Physical room in a facility. Tenant-scoped. Source of truth for bed grouping."""
+    ROOM_TYPES = [
+        ('ward', 'Ward'),
+        ('private', 'Private'),
+        ('icu', 'ICU'),
+        ('other', 'Other'),
+    ]
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='rooms')
+    name = models.CharField(max_length=100)  # e.g. "Ward A", "Room 101"
+    room_type = models.CharField(max_length=20, choices=ROOM_TYPES, default='ward')
+    floor = models.PositiveSmallIntegerField(blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'name'], name='unique_tenant_room_name'),
+        ]
+        indexes = [
+            models.Index(fields=['tenant', 'is_active']),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Bed(models.Model):
+    """Individual bed position. Bunk beds model top/bottom via bunk_pair self-FK."""
+    BED_TYPES = [
+        ('single', 'Single'),
+        ('bunk_top', 'Bunk Top'),
+        ('bunk_bottom', 'Bunk Bottom'),
+    ]
+    STATUS = [
+        ('available', 'Available'),
+        ('occupied', 'Occupied'),
+        ('maintenance', 'Maintenance'),
+        ('reserved', 'Reserved'),
+    ]
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='beds')
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='beds')
+    bed_number = models.CharField(max_length=20)  # "A", "B", "1", "2"
+    bed_type = models.CharField(max_length=20, choices=BED_TYPES, default='single')
+    bunk_pair = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='bunk_mate',
+        limit_choices_to={'bed_type__in': ['bunk_top', 'bunk_bottom']},
+    )
+    status = models.CharField(max_length=20, choices=STATUS, default='available')
+    is_active = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['room__name', 'bed_number']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'room', 'bed_number'], name='unique_tenant_room_bed_number'),
+            models.CheckConstraint(check=~models.Q(bunk_pair=models.F('id')), name='bed_no_self_bunk_pair'),
+        ]
+        indexes = [
+            models.Index(fields=['tenant', 'room', 'status', 'is_active']),
+            models.Index(fields=['tenant', 'is_active', 'status']),
+        ]
+
+    def __str__(self):
+        return f"{self.room.name}-{self.bed_number} ({self.get_bed_type_display()})"
+
+    @property
+    def display_label(self):
+        suffix = ''
+        if self.bed_type == 'bunk_top':
+            suffix = ' (Top)'
+        elif self.bed_type == 'bunk_bottom':
+            suffix = ' (Bottom)'
+        return f"{self.room.name}-{self.bed_number}{suffix}"
+
+
+class BedAssignment(models.Model):
+    """
+    Active or historical bed assignment. Partial unique indexes enforce
+    one active assignment per bed and one active per admission — the
+    double-booking guard. Historical rows preserved for transfer audit trail.
+    """
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='bed_assignments')
+    bed = models.ForeignKey(Bed, on_delete=models.PROTECT, related_name='assignments')
+    admission = models.ForeignKey(Admission, on_delete=models.PROTECT, related_name='bed_assignments')
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(blank=True, null=True)
+    assigned_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='bed_assignments_made')
+    released_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='bed_assignments_released')
+    transfer_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-assigned_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['bed'],
+                condition=models.Q(released_at__isnull=True),
+                name='one_active_assignment_per_bed',
+            ),
+            models.UniqueConstraint(
+                fields=['admission'],
+                condition=models.Q(released_at__isnull=True),
+                name='one_active_assignment_per_admission',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['tenant', 'bed', 'released_at']),
+            models.Index(fields=['tenant', 'admission', 'released_at']),
+        ]
+
+    def __str__(self):
+        status = 'active' if self.released_at is None else 'released'
+        return f"{self.bed} -> {self.admission} ({status})"
