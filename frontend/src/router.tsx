@@ -23,6 +23,7 @@ const ClinicalNotes = lazy(() => import('./pages/ClinicalNotes'));
 const Inventory = lazy(() => import('./pages/Inventory'));
 const Sponsors = lazy(() => import('./pages/Sponsors'));
 const Admissions = lazy(() => import('./pages/Admissions'));
+const BedMap = lazy(() => import('./pages/BedMap'));
 const Medications = lazy(() => import('./pages/Medications'));
 const Help = lazy(() => import('./pages/Help'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -100,6 +101,7 @@ const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login'
 const invitationAcceptRoute = createRoute({ getParentRoute: () => rootRoute, path: '/invitations/accept', component: () => <InvitationAccept /> });
 const onboardingRoute = createRoute({ getParentRoute: () => rootRoute, path: '/onboarding', component: () => <Onboarding /> });
 const admissionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admissions', component: () => <FeatureGate feature="patients"><Admissions /></FeatureGate> });
+const bedMapRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admissions/bed-map', component: () => <FeatureGate feature="patients"><BedMap /></FeatureGate> });
 const clinicalNotesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/clinical-notes', component: () => <FeatureGate feature="clinical_notes"><ClinicalNotes /></FeatureGate> });
 const medicationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/medications', component: () => <Medications /> });
 const pharmacyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pharmacy', component: () => <Pharmacy /> });
@@ -120,6 +122,7 @@ const routeTree = rootRoute.addChildren([
   vitalsRoute,
   billingRoute,
   admissionsRoute,
+  bedMapRoute,
   medicationRoute,
   pharmacyRoute,
   inventoryRoute,
