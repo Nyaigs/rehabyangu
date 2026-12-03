@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useBedMap, type BedMapBed, type BedMapRoom } from '../hooks/useBedMap';
+import { BedModals, type BedModalMode } from '../components/BedModals';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { EmptyState } from '../components/EmptyState';
 import { SkeletonCard } from '../components/Skeleton';
@@ -24,17 +26,21 @@ const statusLabel: Record<BedMapBed['status'], string> = {
   reserved: 'Reserved',
 };
 
-function BedButton({ bed }: { bed: BedMapBed }) {
+function BedButton({ bed, onClick }: { bed: BedMapBed; onClick?: () => void }) {
   const tooltip = bed.occupant
     ? `${bed.display_label} · ${bed.occupant.patient_name} (admission #${bed.occupant.admission_id})`
     : `${bed.display_label} · ${statusLabel[bed.status]}`;
+
+  const interactive = bed.status === 'available' || bed.status === 'occupied';
 
   return (
     <button
       type="button"
       title={tooltip}
       aria-label={tooltip}
-      className={`flex w-full flex-col rounded-card border p-3 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${statusTone[bed.status]}`}
+      onClick={interactive ? onClick : undefined}
+      disabled={!interactive}
+      className={`flex w-full flex-col rounded-card border p-3 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:shadow-none ${statusTone[bed.status]}`}
     >
       <span className="flex items-center justify-between gap-2">
         <span className="text-caption font-semibold uppercase tracking-[.06em]">
@@ -52,17 +58,25 @@ function BedButton({ bed }: { bed: BedMapBed }) {
   );
 }
 
-function BunkPair({ top, bottom }: { top: BedMapBed; bottom: BedMapBed }) {
+function BunkPair({
+  top,
+  bottom,
+  onBedClick,
+}: {
+  top: BedMapBed;
+  bottom: BedMapBed;
+  onBedClick: (bed: BedMapBed) => void;
+}) {
   return (
     <div className="relative flex flex-col gap-1">
-      <BedButton bed={top} />
+      <BedButton bed={top} onClick={() => onBedClick(top)} />
       <div aria-hidden="true" className="mx-auto h-1 w-8 rounded-full bg-border-strong" />
-      <BedButton bed={bottom} />
+      <BedButton bed={bottom} onClick={() => onBedClick(bottom)} />
     </div>
   );
 }
 
-function renderBeds(beds: BedMapBed[]) {
+function renderBeds(beds: BedMapBed[], onBedClick: (bed: BedMapBed) => void) {
   const rendered = new Set<number>();
   const out: React.ReactNode[] = [];
 
@@ -72,14 +86,15 @@ function renderBeds(beds: BedMapBed[]) {
     if (bed.bed_type === 'bunk_top' && bed.bunk_pair != null) {
       const bottom = beds.find((b) => b.id === bed.bunk_pair);
       if (bottom && bottom.bed_type === 'bunk_bottom') {
-        out.push(<BunkPair key={`pair-${bed.id}`} top={bed} bottom={bottom} />);
+        out.push(
+          <BunkPair key={`pair-${bed.id}`} top={bed} bottom={bottom} onBedClick={onBedClick} />,
+        );
         rendered.add(bed.id);
         rendered.add(bottom.id);
         continue;
       }
     }
     if (bed.bed_type === 'bunk_bottom' && bed.bunk_pair != null) {
-      // Will be rendered when we hit the top; skip here
       const top = beds.find((b) => b.id === bed.bunk_pair);
       if (top && top.bed_type === 'bunk_top') {
         rendered.add(bed.id);
@@ -87,13 +102,19 @@ function renderBeds(beds: BedMapBed[]) {
       }
     }
 
-    out.push(<BedButton key={bed.id} bed={bed} />);
+    out.push(<BedButton key={bed.id} bed={bed} onClick={() => onBedClick(bed)} />);
     rendered.add(bed.id);
   }
   return out;
 }
 
-function RoomSection({ room }: { room: BedMapRoom }) {
+function RoomSection({
+  room,
+  onBedClick,
+}: {
+  room: BedMapRoom;
+  onBedClick: (bed: BedMapBed) => void;
+}) {
   return (
     <section className="rounded-card border border-border bg-surface p-5 shadow-card">
       <div className="mb-4 flex items-baseline justify-between gap-4">
@@ -105,7 +126,7 @@ function RoomSection({ room }: { room: BedMapRoom }) {
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-        {renderBeds(room.beds)}
+        {renderBeds(room.beds, onBedClick)}
       </div>
     </section>
   );
@@ -129,6 +150,23 @@ function Legend() {
 
 export default function BedMap() {
   const { data, isLoading, isFetching, error, refetch } = useBedMap();
+  const [activeBed, setActiveBed] = useState<BedMapBed | null>(null);
+  const [modalMode, setModalMode] = useState<BedModalMode | null>(null);
+
+  const handleBedClick = (bed: BedMapBed) => {
+    if (bed.status === 'available') {
+      setActiveBed(bed);
+      setModalMode('assign');
+    } else if (bed.status === 'occupied') {
+      setActiveBed(bed);
+      setModalMode('actions');
+    }
+  };
+
+  const closeModals = () => {
+    setActiveBed(null);
+    setModalMode(null);
+  };
 
   if (isLoading) {
     return (
@@ -170,7 +208,7 @@ export default function BedMap() {
         <div>
           <h1 className="text-page-title text-ink-primary">Bed Map</h1>
           <p className="text-secondary text-ink-secondary">
-            Live occupancy across every room in this facility.
+            Click a bed to assign, release, or transfer.
           </p>
         </div>
         <div
@@ -194,12 +232,16 @@ export default function BedMap() {
           description="Set up wards and beds in Admin → Rooms before admissions can be placed."
         />
       ) : (
-        rooms.map((room) => <RoomSection key={room.id} room={room} />)
+        rooms.map((room) => <RoomSection key={room.id} room={room} onBedClick={handleBedClick} />)
       )}
 
-      <p className="text-caption text-ink-secondary">
-        B3.2: legend, bunk stacking, aria-live, focusable beds. Modals and mutations land in B3.3.
-      </p>
+      <BedModals
+        bed={activeBed}
+        mode={modalMode}
+        rooms={rooms}
+        onChangeMode={setModalMode}
+        onClose={closeModals}
+      />
     </div>
   );
 }
